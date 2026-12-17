@@ -50,6 +50,9 @@ h1 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 22px; let
 .links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .links button { border: 0; background: none; color: var(--red); font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; }
 .links button.n { color: #555; }
+.sync { font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #666; }
+.sync.bad { color: var(--red); }
+.hrow .hbtn { margin-top: 8px; height: 34px; }
 
 h2 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; letter-spacing: -0.02em; color: var(--red); margin: 18px 14px 0; padding-bottom: 4px; border-bottom: 2px solid var(--green); display: flex; align-items: baseline; justify-content: space-between; scroll-margin-top: 140px; }
 h2 .n { font-family: "Avenir Next Condensed", "Avenir Next", sans-serif; font-size: 14px; font-weight: 700; letter-spacing: .05em; color: #777; }
@@ -141,7 +144,8 @@ h2 .n.ok { color: var(--green); }
   <div><label for="need">Need by</label><input type="date" id="need"></div>
   <div class="wide"><label for="name">Counted by</label><input type="text" id="name" autocomplete="off" placeholder="Name"></div>
   <div class="wide"><label for="notes">Notes for the supplier</label><textarea id="notes" placeholder="Optional. Prints on every page, e.g. &quot;Out of pepperoni, rush if you can.&quot;"></textarea></div>
-  <div class="links"><button id="newcount">Start a new count</button><button class="n" id="resetPars">Reset pars</button><button class="n" id="sharePars">Share par changes</button></div>
+  <div class="links"><button id="newcount">Start a new count</button><button class="n" id="resetPars">Reset pars</button><button class="n" id="parLog">Par change log</button></div>
+  <div class="wide sync" id="sync"></div>
 </section>
 
 <main id="list"></main>
@@ -185,7 +189,8 @@ h2 .n.ok { color: var(--green); }
 <script>
 for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, e => e.preventDefault());   // block pinch zoom on iOS
 (async () => {
-const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", HIST_KEY = "oip-history-v1";
+const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", SHARED_KEY = "oip-pars-shared-v1", PEND_KEY = "oip-pars-pending-v1", HIST_KEY = "oip-history-v1";
+const API = "https://oip-pars.corey-1dd.workers.dev";   // shared par levels (Cloudflare Worker)
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const num = s => { const n = parseFloat(s); return isFinite(n) ? n : 0; };
@@ -203,13 +208,20 @@ catch (e) { data = load(ITEMS_KEY, null); }
 if (!data) { document.body.innerHTML = '<p class="empty">Could not load the item list. Open the app once while online.</p>'; return; }
 
 let state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(KEY, {}));
-let pars = load(PARS_KEY, {});      // par changes made on this phone: { id: number }
+localStorage.removeItem(PARS_KEY);   // the first version kept pars on one phone only; those were test numbers, so they are dropped
+let shared = load(SHARED_KEY, { updated: 0, pars: {} });   // pars every phone shares: { itemKey: number }, only those that differ from the list
+let pending = load(PEND_KEY, {});    // par changes made here that have not reached the server yet: { itemKey: number | null }
+let pars = {};
+const K = it => it.key || it.id;
+const recompute = () => { pars = { ...shared.pars }; for (const k in pending) { if (pending[k] === null) delete pars[k]; else pars[k] = pending[k]; } };
+recompute();
 let hist = load(HIST_KEY, []);      // past orders, newest first
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
-const savePars = () => localStorage.setItem(PARS_KEY, JSON.stringify(pars));
+const savePending = () => localStorage.setItem(PEND_KEY, JSON.stringify(pending));
+const saveShared = () => localStorage.setItem(SHARED_KEY, JSON.stringify(shared));
 const saveHist = () => localStorage.setItem(HIST_KEY, JSON.stringify(hist));
 const qOf = id => state.q[id] || (state.q[id] = { h: "", o: "" });
-const parOf = (it, map = pars) => map[it.id] != null ? Number(map[it.id]) : Number(it.par);
+const parOf = (it, map = pars) => map[K(it)] != null ? Number(map[K(it)]) : Number(it.par);
 const isCounted = id => { const q = state.q[id]; return !!q && (q.h !== "" || q.o !== ""); };
 
 function effOrder(it, qmap = state.q, pmap = pars) {
@@ -266,7 +278,7 @@ function paint(id) {
   r.root.classList.toggle("on", num(e.v) > 0);
   r.root.classList.toggle("cnt", isCounted(id));
   r.parBtn.textContent = fmt(parOf(r.it));
-  r.parBtn.classList.toggle("mod", pars[id] != null);
+  r.parBtn.classList.toggle("mod", pars[K(r.it)] != null && Number(pars[K(r.it)]) !== Number(r.it.par));
 }
 function sync(id, rewrite) {
   paint(id);
@@ -274,32 +286,91 @@ function sync(id, rewrite) {
   save(); refresh();
 }
 
+// ---------- shared pars (every phone sees the same pars)
+const statusEl = $("#sync");
+let lastOk = 0, offline = false, syncing = false;
+function setStatus() {
+  const n = Object.keys(pending).length; let t, bad = false;
+  if (n) { t = `${n} par change${n === 1 ? "" : "s"} waiting to send`; bad = true; }
+  else if (offline) { t = "Offline: using the last pars this phone saw"; bad = true; }
+  else t = lastOk ? `Pars shared with everyone · checked ${new Date(lastOk).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "Checking shared pars…";
+  statusEl.textContent = t; statusEl.classList.toggle("bad", bad);
+}
+function repaintAll() { for (const id in rows) paint(id); refresh(); }
+async function api(path, opts) {
+  const r = await fetch(API + path, { cache: "no-store", ...opts });
+  if (!r.ok) { const e = new Error("http " + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+async function flushPars() {
+  const keys = Object.keys(pending); if (!keys.length) return true;
+  try {
+    const d = await api("/pars", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: keys.map(k => ({ key: k, par: pending[k], who: state.name })) }) });
+    shared = { updated: d.updated, pars: d.pars }; saveShared(); pending = {}; savePending(); recompute(); offline = false; lastOk = Date.now(); repaintAll(); setStatus(); return true;
+  } catch (e) {
+    if (e.status >= 400 && e.status < 500) { pending = {}; savePending(); recompute(); repaintAll(); toast("Couldn't save that par change."); }
+    else offline = true;
+    setStatus(); return false;
+  }
+}
+async function pullPars() {
+  try {
+    const d = await api("/pars");
+    if (d.updated !== shared.updated) { shared = { updated: d.updated, pars: d.pars }; saveShared(); }
+    offline = false; lastOk = Date.now(); recompute(); repaintAll();
+  } catch (e) { offline = true; }
+  setStatus();
+}
+async function syncPars() { if (syncing) return; syncing = true; try { await flushPars(); await pullPars(); } finally { syncing = false; } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncPars(); });
+window.addEventListener("online", syncPars);
+setInterval(() => { if (document.visibilityState === "visible") syncPars(); }, 60000);
+
+// value: a number, or null to put the par back to the list's number
+function setParByKey(key, value) {
+  const it = data.items.find(i => K(i) === key);
+  pending[key] = (value === null || (it && value === Number(it.par))) ? null : value;
+  savePending(); recompute(); repaintAll(); setStatus();
+  toast("Saving for everyone…");
+  flushPars().then(ok => toast(ok ? "Par updated for everyone" : "Saved on this phone. It goes live when you're back online."));
+}
+
 // ---------- par editor
 let parFor = null;
 function openPar(it) {
   parFor = it; $("#parName").textContent = `${it.brand} ${it.description}`;
-  $("#parWas").textContent = pars[it.id] != null ? `List par is ${fmt(it.par)}. You changed it to ${fmt(pars[it.id])}.` : `Par from the list: ${fmt(it.par)}`;
+  const cur = pars[K(it)];
+  $("#parWas").textContent = cur != null ? `List par is ${fmt(it.par)}. It is now ${fmt(cur)} for everyone.` : `Par from the list: ${fmt(it.par)}. Changes go live for everyone.`;
   $("#parIn").value = fmt(parOf(it)); $("#parm").classList.add("open"); setTimeout(() => { $("#parIn").focus(); $("#parIn").select(); }, 60);
 }
 const closePar = () => { $("#parm").classList.remove("open"); parFor = null; };
 $("#parSave").addEventListener("click", () => {
-  const v = $("#parIn").value.trim(); if (v === "" || !isFinite(parseFloat(v)) || parseFloat(v) < 0) { toast("Enter a par number, like 2"); return; }
-  const n = parseFloat(v); if (n === Number(parFor.par)) delete pars[parFor.id]; else pars[parFor.id] = n;
-  savePars(); const id = parFor.id; closePar(); paint(id); refresh();
+  const v = $("#parIn").value.trim(); if (v === "" || !isFinite(parseFloat(v)) || parseFloat(v) < 0 || parseFloat(v) > 999) { toast("Enter a par number from 0 to 999"); return; }
+  const key = K(parFor), n = Math.round(parseFloat(v) * 100) / 100; closePar(); setParByKey(key, n);
 });
-$("#parReset").addEventListener("click", () => { delete pars[parFor.id]; savePars(); const id = parFor.id; closePar(); paint(id); refresh(); });
+$("#parReset").addEventListener("click", () => { const key = K(parFor); closePar(); setParByKey(key, null); });
 $("#parCancel").addEventListener("click", closePar);
 $("#parm").addEventListener("click", e => { if (e.target.id === "parm") closePar(); });
 $("#resetPars").addEventListener("click", () => {
-  if (!Object.keys(pars).length) { toast("No par changes to reset"); return; }
-  if (!confirm("Put every par back to the list's numbers?")) return;
-  pars = {}; savePars(); for (const id in rows) paint(id); refresh();
+  const ks = Object.keys(pars);
+  if (!ks.length) { toast("No par changes to reset"); return; }
+  if (!confirm(`Put ${ks.length} par${ks.length === 1 ? "" : "s"} back to the list's numbers for everyone?`)) return;
+  ks.forEach(k => { pending[k] = null; }); savePending(); recompute(); repaintAll(); setStatus(); flushPars().then(ok => toast(ok ? "All pars back to the list" : "Will reset when you're back online."));
 });
-$("#sharePars").addEventListener("click", async () => {
-  const ch = data.items.filter(i => pars[i.id] != null);
-  if (!ch.length) { toast("No par changes yet. Tap a par number to change it."); return; }
-  const text = "OIP par changes\n" + ch.map(i => `${i.id}  ${i.brand} ${i.description}: ${fmt(i.par)} -> ${fmt(pars[i.id])}`).join("\n");
-  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Par changes copied"); } } catch (e) {}
+$("#parLog").addEventListener("click", async () => {
+  $("#hTitle").textContent = "Par changes"; $("#hBack").hidden = true; hFoot.hidden = true; hBody.replaceChildren(el("div", "empty", "Loading…")); hmodal.classList.add("open");
+  try {
+    const d = await api("/log"); hBody.replaceChildren();
+    if (!d.log.length) { hBody.append(el("div", "empty", "No par changes yet.")); return; }
+    for (const e of d.log) {
+      const it = data.items.find(i => K(i) === e.key), row = el("div", "hrow");
+      row.append(el("b", "", it ? `${it.brand} ${it.description}` : e.key),
+        el("span", "", `${e.from == null ? "list" : fmt(e.from)} → ${e.to == null ? "list" : fmt(e.to)} · ${when({ at: e.t })}${e.who ? " · " + e.who : ""}`));
+      const u = el("button", "hbtn", "Undo this change");
+      u.addEventListener("click", () => { if (confirm("Put this par back to " + (e.from == null ? "the list's number" : fmt(e.from)) + " for everyone?")) { hmodal.classList.remove("open"); setParByKey(e.key, e.from); } });
+      row.append(u); hBody.append(row);
+    }
+  } catch (err) { hBody.replaceChildren(el("div", "empty", "Can't reach the par log right now. Check your connection.")); }
 });
 
 // ---------- other / not on the guide
@@ -375,7 +446,7 @@ function resetAll(newState) {
 }
 $("#newcount").addEventListener("click", () => { if (confirm("Clear all quantities and start a new count?")) resetAll(); });
 
-fillInfo(); for (const id in rows) paint(id); renderOther(); refresh();
+fillInfo(); for (const id in rows) paint(id); renderOther(); refresh(); setStatus(); syncPars();
 
 // ---------- render the sheet to images (same layout as the printed PDF)
 const S = 200, PW = 8.5 * S, PH = 11 * S, IN = v => v * S;
@@ -547,7 +618,7 @@ $("#mode").addEventListener("click", e => { const b = e.target.closest("button")
 
 function snapshot() {
   const q = {}, pm = {};
-  for (const it of data.items) { const qq = state.q[it.id]; if (!qq || (qq.h === "" && qq.o === "")) continue; q[it.id] = { h: qq.h, o: effOrder(it).v }; pm[it.id] = parOf(it); }
+  for (const it of data.items) { const qq = state.q[it.id]; if (!qq || (qq.h === "" && qq.o === "")) continue; q[it.id] = { h: qq.h, o: effOrder(it).v }; pm[K(it)] = parOf(it); }
   const count = data.items.filter(it => num((q[it.id] || {}).o) > 0).length + state.custom.filter(c => num(c.q) > 0).length;
   return { at: Date.now(), date: state.date, name: state.name, need: state.need, notes: state.notes, q, pars: pm, custom: state.custom.map(c => ({ ...c })), count };
 }
