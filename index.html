@@ -53,6 +53,12 @@ h1 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 22px; let
 .sync { font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #666; }
 .sync.bad { color: var(--red); }
 .hrow .hbtn { margin-top: 8px; height: 34px; }
+.revbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #FFF1BF; border-top: 1px solid var(--line); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.revbar #revtxt { flex: 1; }
+.okbtn { display: none; width: 100%; height: 46px; margin-top: 10px; border: 2px solid var(--green); border-radius: 10px; background: #fff; color: var(--green); font-weight: 700; font-size: 17px; letter-spacing: .05em; text-transform: uppercase; }
+body.reviewing .okbtn { display: block; }
+body.reviewing .hand, body.reviewing .ord { display: none; }
+body.reviewing .it.cnt .sub::after { content: ""; }
 
 h2 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; letter-spacing: -0.02em; color: var(--red); margin: 18px 14px 0; padding-bottom: 4px; border-bottom: 2px solid var(--green); display: flex; align-items: baseline; justify-content: space-between; scroll-margin-top: 140px; }
 h2 .n { font-family: "Avenir Next Condensed", "Avenir Next", sans-serif; font-size: 14px; font-weight: 700; letter-spacing: .05em; color: #777; }
@@ -137,6 +143,7 @@ h2 .n.ok { color: var(--green); }
   </div>
   <div class="chips" id="chips"></div>
   <div class="prog"><i id="prog"></i></div>
+  <div class="revbar" id="revbar" hidden><div id="revtxt"></div><button class="hbtn" id="revDone">Done</button></div>
 </div>
 
 <section class="info">
@@ -144,7 +151,7 @@ h2 .n.ok { color: var(--green); }
   <div><label for="need">Need by</label><input type="date" id="need"></div>
   <div class="wide"><label for="name">Counted by</label><input type="text" id="name" autocomplete="off" placeholder="Name"></div>
   <div class="wide"><label for="notes">Notes for the supplier</label><textarea id="notes" placeholder="Optional. Prints on every page, e.g. &quot;Out of pepperoni, rush if you can.&quot;"></textarea></div>
-  <div class="links"><button id="newcount">Start a new count</button><button class="n" id="resetPars">Reset pars</button><button class="n" id="parLog">Par change log</button></div>
+  <div class="links"><button id="newcount">Start a new count</button><button class="n" id="resetPars">Reset pars</button><button class="n" id="parLog">Par change log</button><button id="revBtn">Review pars</button></div>
   <div class="wide sync" id="sync"></div>
 </section>
 
@@ -189,7 +196,7 @@ h2 .n.ok { color: var(--green); }
 <script>
 for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, e => e.preventDefault());   // block pinch zoom on iOS
 (async () => {
-const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", SHARED_KEY = "oip-pars-shared-v1", PEND_KEY = "oip-pars-pending-v1", HIST_KEY = "oip-history-v1";
+const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", SHARED_KEY = "oip-pars-shared-v1", PEND_KEY = "oip-pars-pending-v1", REV_KEY = "oip-rev-pending-v1", HIST_KEY = "oip-history-v1";
 const API = "https://oip-pars.corey-1dd.workers.dev";   // shared par levels (Cloudflare Worker)
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -209,7 +216,8 @@ if (!data) { document.body.innerHTML = '<p class="empty">Could not load the item
 
 let state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(KEY, {}));
 localStorage.removeItem(PARS_KEY);   // the first version kept pars on one phone only; those were test numbers, so they are dropped
-let shared = load(SHARED_KEY, { updated: 0, pars: {} });   // pars every phone shares: { itemKey: number }, only those that differ from the list
+let shared = Object.assign({ updated: 0, pars: {}, reviewed: {} }, load(SHARED_KEY, {}));   // pars every phone shares: { itemKey: number }, only those that differ from the list
+let pendingRev = load(REV_KEY, {});  // "par is right" marks not yet sent: { itemKey: true }
 let pending = load(PEND_KEY, {});    // par changes made here that have not reached the server yet: { itemKey: number | null }
 let pars = {};
 const K = it => it.key || it.id;
@@ -218,6 +226,8 @@ recompute();
 let hist = load(HIST_KEY, []);      // past orders, newest first
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const savePending = () => localStorage.setItem(PEND_KEY, JSON.stringify(pending));
+const saveRev = () => localStorage.setItem(REV_KEY, JSON.stringify(pendingRev));
+const isReviewed = k => !!(shared.reviewed && shared.reviewed[k]) || !!pendingRev[k];
 const saveShared = () => localStorage.setItem(SHARED_KEY, JSON.stringify(shared));
 const saveHist = () => localStorage.setItem(HIST_KEY, JSON.stringify(hist));
 const qOf = id => state.q[id] || (state.q[id] = { h: "", o: "" });
@@ -255,7 +265,9 @@ for (const cat of data.categories) {
     const ord = el("div", "f ord"); ord.append(el("label", "", "Order"));
     const oIn = el("input"); oIn.inputMode = "decimal"; oIn.placeholder = "–"; oIn.setAttribute("aria-label", `Order, ${it.description}`);
     ord.append(oIn);
-    ctl.append(par, hand, ord); root.append(d, sub, ctl); sec.append(root);
+    const okb = el("button", "okbtn", "Par is right ✓");
+    okb.addEventListener("click", () => { pendingRev[K(it)] = true; saveRev(); refresh(); setStatus(); flushPars(); });
+    ctl.append(par, hand, ord); root.append(d, sub, ctl, okb); sec.append(root);
     rows[it.id] = { it, root, hIn, oIn, parBtn };
 
     hIn.addEventListener("input", () => { qOf(it.id).h = hIn.value.trim(); sync(it.id); });
@@ -290,8 +302,8 @@ function sync(id, rewrite) {
 const statusEl = $("#sync");
 let lastOk = 0, offline = false, syncing = false;
 function setStatus() {
-  const n = Object.keys(pending).length; let t, bad = false;
-  if (n) { t = `${n} par change${n === 1 ? "" : "s"} waiting to send`; bad = true; }
+  const n = Object.keys(pending).length + Object.keys(pendingRev).length; let t, bad = false;
+  if (n) { t = `${n} update${n === 1 ? "" : "s"} waiting to send`; bad = true; }
   else if (offline) { t = "Offline: using the last pars this phone saw"; bad = true; }
   else t = lastOk ? `Pars shared with everyone · checked ${new Date(lastOk).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "Checking shared pars…";
   statusEl.textContent = t; statusEl.classList.toggle("bad", bad);
@@ -302,13 +314,21 @@ async function api(path, opts) {
   if (!r.ok) { const e = new Error("http " + r.status); e.status = r.status; throw e; }
   return r.json();
 }
+const JH = { "Content-Type": "application/json" };
+const chunks = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
 async function flushPars() {
-  const keys = Object.keys(pending); if (!keys.length) return true;
+  const sentPars = { ...pending }, sentRev = { ...pendingRev }, keys = Object.keys(sentPars), rk = Object.keys(sentRev);
+  if (!keys.length && !rk.length) return true;
   try {
-    const d = await api("/pars", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: keys.map(k => ({ key: k, par: pending[k], who: state.name })) }) });
-    shared = { updated: d.updated, pars: d.pars }; saveShared(); pending = {}; savePending(); recompute(); offline = false; lastOk = Date.now(); repaintAll(); setStatus(); return true;
+    let d;
+    for (const part of chunks(keys, 100)) d = await api("/pars", { method: "POST", headers: JH, body: JSON.stringify({ changes: part.map(k => ({ key: k, par: sentPars[k], who: state.name })) }) });
+    for (const part of chunks(rk, 200)) d = await api("/reviewed", { method: "POST", headers: JH, body: JSON.stringify({ keys: part, on: true }) });
+    shared = { updated: d.updated, pars: d.pars, reviewed: d.reviewed || {} }; saveShared();
+    for (const k of keys) if (pending[k] === sentPars[k]) delete pending[k];       // keep anything changed while sending
+    for (const k of rk) delete pendingRev[k];
+    savePending(); saveRev(); recompute(); offline = false; lastOk = Date.now(); repaintAll(); setStatus(); return true;
   } catch (e) {
-    if (e.status >= 400 && e.status < 500) { pending = {}; savePending(); recompute(); repaintAll(); toast("Couldn't save that par change."); }
+    if (e.status >= 400 && e.status < 500) { for (const k of keys) if (pending[k] === sentPars[k]) delete pending[k]; for (const k of rk) delete pendingRev[k]; savePending(); saveRev(); recompute(); repaintAll(); toast("Couldn't save that change."); }
     else offline = true;
     setStatus(); return false;
   }
@@ -316,7 +336,7 @@ async function flushPars() {
 async function pullPars() {
   try {
     const d = await api("/pars");
-    if (d.updated !== shared.updated) { shared = { updated: d.updated, pars: d.pars }; saveShared(); }
+    if (d.updated !== shared.updated) { shared = { updated: d.updated, pars: d.pars, reviewed: d.reviewed || {} }; saveShared(); }
     offline = false; lastOk = Date.now(); recompute(); repaintAll();
   } catch (e) { offline = true; }
   setStatus();
@@ -330,6 +350,7 @@ setInterval(() => { if (document.visibilityState === "visible") syncPars(); }, 6
 function setParByKey(key, value) {
   const it = data.items.find(i => K(i) === key);
   pending[key] = (value === null || (it && value === Number(it.par))) ? null : value;
+  pendingRev[key] = true; saveRev();          // changing a par counts as having checked it
   savePending(); recompute(); repaintAll(); setStatus();
   toast("Saving for everyone…");
   flushPars().then(ok => toast(ok ? "Par updated for everyone" : "Saved on this phone. It goes live when you're back online."));
@@ -400,21 +421,27 @@ for (const cat of data.categories.concat(["Other / Not on the Guide"])) {
 }
 function jump(cat) {
   let target = cat === "Other / Not on the Guide" ? other : secs[cat].sec;
-  if (target.hidden) { setFilter("all"); $("#q").value = ""; term = ""; refresh(); }
+  if (target.hidden) { if (reviewMode) { toast("Everything in that section is already checked"); return; } setFilter("all"); $("#q").value = ""; term = ""; refresh(); }
   const y = target.getBoundingClientRect().top + window.scrollY - $("#top").offsetHeight - 8;
   window.scrollTo({ top: Math.max(y, 0), behavior: "smooth" });
 }
 chipsBox.addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) jump(b.dataset.cat); });
 
 // ---------- filters, counts
-let filter = "all", term = "";
+let filter = "all", term = "", reviewMode = false;
+function setReview(on) {
+  reviewMode = on; document.body.classList.toggle("reviewing", on); $("#revbar").hidden = !on;
+  if (on) { setFilter("all"); $("#q").value = ""; term = ""; window.scrollTo(0, 0); }
+  refresh();
+}
+$("#revBtn").addEventListener("click", () => setReview(true)); $("#revDone").addEventListener("click", () => setReview(false));
 function setFilter(f) { filter = f; document.querySelectorAll("#seg button").forEach(x => x.classList.toggle("on", x.dataset.f === f)); }
 function refresh() {
   let ordered = 0, counted = 0;
   for (const r of Object.values(rows)) {
     const o = orderedNum(r.it) > 0, c = isCounted(r.it.id); if (o) ordered++; if (c) counted++;
     const hay = `${r.it.id} ${r.it.brand} ${r.it.description}`.toLowerCase();
-    r.root.hidden = (filter === "order" && !o) || (filter === "todo" && c) || (term && !hay.includes(term));
+    r.root.hidden = (filter === "order" && !o) || (filter === "todo" && c) || (term && !hay.includes(term)) || (reviewMode && isReviewed(K(r.it)));
   }
   const customOrdered = state.custom.filter(c => num(c.q) > 0).length;
   const total = data.items.length;
@@ -427,6 +454,10 @@ function refresh() {
   }
   chips["Other / Not on the Guide"].classList.toggle("done", state.custom.length > 0);
   other.hidden = !!term || filter === "todo" || (filter === "order" && !customOrdered);
+  const left = data.items.filter(it => !isReviewed(K(it))).length;
+  $("#revBtn").textContent = left ? `Review pars (${left} left)` : "Pars reviewed ✓";
+  $("#revtxt").textContent = left ? `${left} of ${total} pars still to check. Tap "Par is right" or change the par.` : "All pars checked ✓ Tap Done.";
+  if (reviewMode) other.hidden = true;
   const all = ordered + customOrdered;
   $("#nTodo").textContent = total - counted; $("#nOrder").textContent = all; $("#prog").style.width = (counted / total * 100) + "%";
   $("#count").textContent = all; $("#countlbl").textContent = all === 1 ? "item to order" : "items to order";
@@ -481,9 +512,12 @@ function drawPage(ctx, shield, n, total, blocks, meta, noteLines) {
   ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
   const sh = IN(.56), sw = sh * 4741 / 3483; ctx.drawImage(shield, IN(X0), IN(.2), sw, sh);
   const tx = IN(X0) + sw + IN(.14);
-  ctx.fillStyle = C.black; ctx.font = font(400, 23, FH); track(ctx, -.05, 23 / 72 * S); ctx.fillText("Order Sheet", tx, IN(.55));
-  ctx.font = font(600, 8.6); track(ctx, .06, 8.6 / 72 * S); ctx.fillStyle = "#555";
-  ctx.fillText("MCVEYTOWN OIP · 1 E JOHN ST · ACCT SUN06219 · PERFORMANCE FOODSERVICE", tx, IN(.74));
+  const maxTxt = IN(5.7) - tx - IN(.12);        // room before the Date / Counted by block
+  const fit = (text, w, pt, em) => { let size = pt; const set = () => { ctx.font = font(w, size); track(ctx, em, size / 72 * S); }; set(); while (ctx.measureText(text).width > maxTxt && size > 6) { size -= .2; set(); } };
+  ctx.fillStyle = C.black; ctx.font = font(400, 23, FH); track(ctx, -.05, 23 / 72 * S); ctx.fillText("Order Sheet", tx, IN(.5));
+  const l1 = "MCVEYTOWN OIP · ACCT SUN06219 · PERFORMANCE FOODSERVICE", l2 = "1 E JOHN ST, MCVEYTOWN, PA 17051 · PHONE 717-899-7133";
+  fit(l1, 700, 9.6, .04); ctx.fillStyle = C.black; ctx.fillText(l1, tx, IN(.665));
+  fit(l2, 600, 8.8, .04); ctx.fillStyle = "#444"; ctx.fillText(l2, tx, IN(.805));
   const mx = IN(8.5 - X0 - 2.35), mr = IN(8.5 - X0);
   const field = (label, val, y) => {
     ctx.font = font(700, 8.5); track(ctx, .06, 8.5 / 72 * S); ctx.fillStyle = "#555"; ctx.fillText(label.toUpperCase(), mx, y);

@@ -2,7 +2,7 @@
  "store": "McVeytown OIP",
  "account": "SUN06219",
  "supplier": "Performance Foodservice",
- "draft": true,
+ "draft": false,
  "categories": [
   "Produce",
   "Meat & Poultry",
