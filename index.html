@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="OIP Orders">
+<meta name="theme-color" content="#F3E7C9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<title>OIP Order Sheet</title>
+<style>
+@font-face { font-family: "Alfa Slab One"; src: url("assets/AlfaSlabOne-Regular.ttf"); font-display: block; }
+:root { --green:#008C45; --red:#CD212A; --cream:#F3E7C9; --black:#161616; --paper:#FBF7EC; --line:#E6DCC0; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--black); font-family: "Avenir Next Condensed", "Avenir Next", system-ui, sans-serif; font-weight: 500; font-size: 17px; padding-top: env(safe-area-inset-top); padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+button, input, textarea { font: inherit; color: inherit; }
+
+.stripe { display: flex; height: 6px; } .stripe i { flex: 1; } .stripe .g { background: var(--green); } .stripe .w { background: var(--cream); } .stripe .r { background: var(--red); }
+.brandrow { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px; }
+.brandrow img { height: 38px; }
+.brandrow .t { flex: 1; }
+h1 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 22px; letter-spacing: -0.05em; margin: 0; line-height: 1; }
+.subline { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #666; margin-top: 3px; }
+.hbtn { border: 1px solid var(--black); background: #fff; border-radius: 10px; height: 38px; padding: 0 12px; font-weight: 700; font-size: 14px; letter-spacing: .05em; text-transform: uppercase; }
+.search { padding: 0 14px 10px; }
+.search input { width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: #fff; font-size: 18px; -webkit-appearance: none; }
+
+.top { position: sticky; top: env(safe-area-inset-top); z-index: 10; background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.seg { display: flex; border: 1px solid var(--green); border-radius: 10px; overflow: hidden; }
+.top .seg { margin: 8px 14px 8px; }
+.seg button { flex: 1; border: 0; background: #fff; color: var(--green); height: 38px; padding: 0 6px; font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
+.seg button.on { background: var(--green); color: #fff; }
+.seg button b { font-size: 16px; margin-left: 3px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 14px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--green); background: #fff; color: var(--green); border-radius: 999px; padding: 0 13px; height: 34px; font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
+.chip.done { background: var(--green); color: #fff; }
+.prog { height: 4px; background: var(--line); } .prog i { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s; }
+
+.info { margin: 12px 14px; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.info .wide { grid-column: 1 / -1; }
+.info label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #777; margin-bottom: 3px; }
+.info input, .info textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--paper); font-size: 18px; -webkit-appearance: none; }
+.info input { height: 40px; } .info textarea { padding: 8px 10px; min-height: 64px; resize: vertical; line-height: 1.2; }
+.links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.links button { border: 0; background: none; color: var(--red); font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; }
+.links button.n { color: #555; }
+
+h2 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; letter-spacing: -0.02em; color: var(--red); margin: 18px 14px 0; padding-bottom: 4px; border-bottom: 2px solid var(--green); display: flex; align-items: baseline; justify-content: space-between; scroll-margin-top: 140px; }
+h2 .n { font-family: "Avenir Next Condensed", "Avenir Next", sans-serif; font-size: 14px; font-weight: 700; letter-spacing: .05em; color: #777; }
+h2 .n.ok { color: var(--green); }
+.it { padding: 11px 14px 12px; border-bottom: 1px solid var(--line); background: #fff; }
+.it.on { background: #FFF8E6; box-shadow: inset 4px 0 0 var(--green); }
+.desc { font-size: 20px; line-height: 1.2; font-weight: 600; }
+.brand { display: block; color: var(--green); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 1px; }
+.sub { font-size: 15px; color: #3d3d3d; margin-top: 4px; font-weight: 600; letter-spacing: .02em; }
+.it.cnt .sub::after { content: "  ✓ counted"; color: var(--green); font-weight: 700; }
+.ctl { display: flex; align-items: flex-end; gap: 12px; margin-top: 9px; }
+.f label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #777; margin-bottom: 2px; }
+.par { width: 46px; text-align: center; }
+.par button { display: block; width: 100%; height: 42px; border: 0; background: none; padding: 0; font-size: 24px; font-weight: 700; text-decoration: underline dotted #b9ab80; text-underline-offset: 5px; }
+.par button.mod { color: var(--red); }
+.hand .step { display: flex; }
+.step button { width: 42px; height: 42px; border: 1px solid #c9bd9c; background: var(--paper); font-size: 24px; font-weight: 700; line-height: 1; padding: 0; }
+.step button:first-child { border-radius: 10px 0 0 10px; } .step button:last-child { border-radius: 0 10px 10px 0; }
+.step input { width: 58px; height: 42px; border: 1px solid #c9bd9c; border-left: 0; border-right: 0; text-align: center; font-size: 22px; font-weight: 700; background: #fff; border-radius: 0; -webkit-appearance: none; padding: 0; }
+.ord { margin-left: auto; }
+.ord input { width: 76px; height: 42px; border: 2px solid var(--green); border-radius: 10px; text-align: center; font-size: 24px; font-weight: 700; background: #FBF5E3; -webkit-appearance: none; padding: 0; }
+.ord input.auto { color: #6b6b6b; }
+.ord input.auto:not(:placeholder-shown) { font-style: italic; }
+.empty { padding: 40px 20px; text-align: center; color: #777; }
+
+.custom { margin: 0 14px; background: #fff; border: 1px solid var(--line); border-top: 0; }
+.crow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.crow .n { flex: 1; font-weight: 600; font-size: 18px; } .crow input { width: 64px; height: 40px; text-align: center; border: 2px solid var(--green); border-radius: 10px; font-size: 22px; font-weight: 700; background: #FBF5E3; -webkit-appearance: none; padding: 0; }
+.crow .x { border: 0; background: none; color: var(--red); font-size: 26px; width: 36px; height: 40px; }
+.cadd { display: flex; gap: 8px; padding: 10px; }
+.cadd input[type=text] { flex: 1; min-width: 0; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 18px; background: var(--paper); -webkit-appearance: none; }
+.cadd input.q { width: 64px; flex: none; text-align: center; }
+.cadd button { height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--black); color: var(--cream); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--black); color: var(--cream); display: flex; align-items: center; gap: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+.bar .cnt { flex: 1; font-weight: 600; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; } .bar .cnt b { font-size: 24px; margin-right: 6px; color: #fff; }
+.btn { border: 0; border-radius: 12px; height: 46px; padding: 0 18px; background: var(--red); color: #fff; font-weight: 700; font-size: 17px; letter-spacing: .05em; text-transform: uppercase; }
+.btn.alt { background: #fff; color: var(--black); border: 1px solid var(--black); } .btn.green { background: var(--green); } .btn.line { background: none; color: var(--red); height: 40px; }
+.btn:disabled { opacity: .45; }
+
+.modal { position: fixed; inset: 0; z-index: 20; background: rgba(22,22,22,.55); display: none; }
+.modal.open { display: block; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 24px); background: var(--paper); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; }
+.sheet header { padding: 14px 16px 8px; display: flex; align-items: center; gap: 10px; }
+.sheet header h3 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 19px; letter-spacing: -0.04em; margin: 0; flex: 1; }
+.sheet header button { border: 0; background: none; font-size: 16px; font-weight: 700; color: var(--red); letter-spacing: .04em; text-transform: uppercase; }
+.pv { padding: 0 16px 8px; }
+.pages { flex: 1; overflow: auto; padding: 8px 16px; -webkit-overflow-scrolling: touch; }
+.pages figure { margin: 0 0 14px; } .pages img { width: 100%; display: block; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.15); background: #fff; }
+.pages figcaption { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #777; margin-top: 4px; }
+.sheet footer { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; display: grid; gap: 8px; }
+.hint { font-size: 13px; color: #666; text-align: center; }
+
+.hrow { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.hrow b { font-size: 20px; display: block; } .hrow span { font-size: 15px; color: #555; font-weight: 600; }
+.hlist { font-size: 18px; line-height: 1.25; } .hlist div { padding: 7px 0; border-bottom: 1px solid var(--line); } .hlist b { color: var(--green); margin-right: 4px; }
+.hmeta { font-size: 15px; color: #555; font-weight: 600; margin-bottom: 8px; }
+
+.small { position: absolute; left: 14px; right: 14px; top: 28%; background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.3); display: grid; gap: 10px; }
+.small h4 { margin: 0; font-size: 19px; line-height: 1.2; } .small .was { font-size: 14px; color: #666; font-weight: 600; }
+.small input { height: 54px; border: 2px solid var(--green); border-radius: 12px; text-align: center; font-size: 30px; font-weight: 700; -webkit-appearance: none; }
+.small .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--black); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 600; z-index: 30; display: none; max-width: 90%; text-align: center; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="stripe"><i class="g"></i><i class="w"></i><i class="r"></i></div>
+<div class="brandrow">
+  <img src="assets/oip-shield.svg" alt="">
+  <div class="t"><h1>Order Sheet</h1><div class="subline">McVeytown OIP &middot; Acct SUN06219</div></div>
+  <button class="hbtn" id="histBtn">History</button>
+</div>
+<div class="search"><input type="search" id="q" placeholder="Search items" autocomplete="off" autocapitalize="off"></div>
+
+<div class="top" id="top">
+  <div class="seg" id="seg">
+    <button data-f="all" class="on">All</button>
+    <button data-f="todo">Uncounted<b id="nTodo">0</b></button>
+    <button data-f="order">To order<b id="nOrder">0</b></button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="prog"><i id="prog"></i></div>
+</div>
+
+<section class="info">
+  <div><label for="date">Date</label><input type="date" id="date"></div>
+  <div><label for="need">Need by</label><input type="date" id="need"></div>
+  <div class="wide"><label for="name">Counted by</label><input type="text" id="name" autocomplete="off" placeholder="Name"></div>
+  <div class="wide"><label for="notes">Notes for the supplier</label><textarea id="notes" placeholder="Optional. Prints on every page, e.g. &quot;Out of pepperoni, rush if you can.&quot;"></textarea></div>
+  <div class="links"><button id="newcount">Start a new count</button><button class="n" id="resetPars">Reset pars</button><button class="n" id="sharePars">Share par changes</button></div>
+</section>
+
+<main id="list"></main>
+<div id="other"></div>
+
+<div class="bar">
+  <div class="cnt"><b id="count">0</b><span id="countlbl">items to order</span></div>
+  <button class="btn" id="save">Save sheet</button>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <header><h3 id="pvTitle">Order sheet</h3><button id="close">Close</button></header>
+    <div class="pv"><div class="seg" id="mode"><button data-m="order" class="on">Only what I'm ordering</button><button data-m="full">Full sheet</button></div></div>
+    <div class="pages" id="pages"></div>
+    <footer>
+      <button class="btn green" id="share">Save to Photos / Share</button>
+      <div class="hint" id="hint">In the share sheet, tap "Save Image" to put the pages in your Photos.</div>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="hist">
+  <div class="sheet">
+    <header><button id="hBack" hidden>&lsaquo; Back</button><h3 id="hTitle">Past orders</h3><button id="hClose">Close</button></header>
+    <div class="pages" id="hBody"></div>
+    <footer id="hFoot" hidden></footer>
+  </div>
+</div>
+
+<div class="modal" id="parm">
+  <div class="small">
+    <h4 id="parName"></h4><div class="was" id="parWas"></div>
+    <input id="parIn" inputmode="decimal" aria-label="Par">
+    <div class="row2"><button class="btn green" id="parSave">Save</button><button class="btn alt" id="parCancel">Cancel</button></div>
+    <button class="btn line" id="parReset">Back to the list's par</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(async () => {
+const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", HIST_KEY = "oip-history-v1";
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const num = s => { const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const fmt = n => String(+Number(n).toFixed(2));
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const usDate = iso => { if (!iso) return ""; const [y,m,d] = iso.split("-"); return `${m}/${d}/${y}`; };
+const needFmt = iso => { if (!iso) return ""; const [y,m,d] = iso.split("-").map(Number); return new Date(y, m-1, d).toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric" }); };
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2800); }
+
+// ---------- data
+let data;
+try { data = await (await fetch("items.json", { cache: "no-cache" })).json(); localStorage.setItem(ITEMS_KEY, JSON.stringify(data)); }
+catch (e) { data = load(ITEMS_KEY, null); }
+if (!data) { document.body.innerHTML = '<p class="empty">Could not load the item list. Open the app once while online.</p>'; return; }
+
+let state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(KEY, {}));
+let pars = load(PARS_KEY, {});      // par changes made on this phone: { id: number }
+let hist = load(HIST_KEY, []);      // past orders, newest first
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const savePars = () => localStorage.setItem(PARS_KEY, JSON.stringify(pars));
+const saveHist = () => localStorage.setItem(HIST_KEY, JSON.stringify(hist));
+const qOf = id => state.q[id] || (state.q[id] = { h: "", o: "" });
+const parOf = (it, map = pars) => map[it.id] != null ? Number(map[it.id]) : Number(it.par);
+const isCounted = id => { const q = state.q[id]; return !!q && (q.h !== "" || q.o !== ""); };
+
+function effOrder(it, qmap = state.q, pmap = pars) {
+  const q = qmap[it.id];
+  if (q && q.o !== "" && q.o != null) return { v: q.o, auto: false };
+  if (!q || q.h === "" || q.h == null) return { v: "", auto: true };
+  return { v: fmt(Math.max(parOf(it, pmap) - num(q.h), 0)), auto: true };
+}
+const orderedNum = it => num(effOrder(it).v);
+
+// ---------- list
+const SHORT = { "Meat & Poultry": "Meat", "Dairy, Cheese & Desserts": "Dairy", "Dough, Dry Goods & Spices": "Dry goods", "Canned & Jarred": "Canned", "Sauces, Dressings & Oils": "Sauces", "Frozen Appetizers": "Frozen", "Cleaning & Supplies": "Cleaning", "Paper & Disposables": "Paper", "Pizza Boxes & Bags": "Boxes" };
+const rows = {}, secs = {}, chips = {};
+const list = $("#list");
+for (const cat of data.categories) {
+  const sec = el("section"); sec.dataset.cat = cat;
+  const h2 = el("h2"); const hn = el("span", "n"); h2.append(el("span", "", cat), hn); sec.append(h2);
+  secs[cat] = { sec, hn, ids: [] };
+  for (const it of data.items.filter(i => i.category === cat)) {
+    secs[cat].ids.push(it.id);
+    const root = el("article", "it");
+    const d = el("div", "desc"); d.append(el("span", "brand", it.brand), document.createTextNode(it.description));
+    const sub = el("div", "sub", `${it.id}  ·  ${it.size}`);
+    const ctl = el("div", "ctl");
+    const par = el("div", "f par"); par.append(el("label", "", "Par")); const parBtn = el("button"); parBtn.setAttribute("aria-label", "Change par"); par.append(parBtn);
+    const hand = el("div", "f hand"); hand.append(el("label", "", "On hand"));
+    const step = el("div", "step"), m = el("button", "", "−"), p = el("button", "", "+"), hIn = el("input");
+    hIn.inputMode = "decimal"; hIn.placeholder = "–"; hIn.setAttribute("aria-label", `On hand, ${it.description}`);
+    m.setAttribute("aria-label", "Less"); p.setAttribute("aria-label", "More");
+    step.append(m, hIn, p); hand.append(step);
+    const ord = el("div", "f ord"); ord.append(el("label", "", "Order"));
+    const oIn = el("input"); oIn.inputMode = "decimal"; oIn.placeholder = "–"; oIn.setAttribute("aria-label", `Order, ${it.description}`);
+    ord.append(oIn);
+    ctl.append(par, hand, ord); root.append(d, sub, ctl); sec.append(root);
+    rows[it.id] = { it, root, hIn, oIn, parBtn };
+
+    hIn.addEventListener("input", () => { qOf(it.id).h = hIn.value.trim(); sync(it.id); });
+    m.addEventListener("click", () => { const q = qOf(it.id); q.h = q.h === "" ? "0" : fmt(Math.max(num(q.h) - 1, 0)); sync(it.id, true); });
+    p.addEventListener("click", () => { const q = qOf(it.id); q.h = q.h === "" ? "1" : fmt(num(q.h) + 1); sync(it.id, true); });
+    oIn.addEventListener("input", () => { qOf(it.id).o = oIn.value.trim(); sync(it.id); });
+    oIn.addEventListener("blur", () => sync(it.id, true));
+    hIn.addEventListener("focus", () => hIn.select());
+    oIn.addEventListener("focus", () => oIn.select());
+    parBtn.addEventListener("click", () => openPar(it));
+  }
+  list.append(sec);
+}
+
+function paint(id) {
+  const r = rows[id], q = state.q[id] || { h: "", o: "" }, e = effOrder(r.it);
+  if (document.activeElement !== r.hIn) r.hIn.value = q.h;
+  if (document.activeElement !== r.oIn) r.oIn.value = e.v;
+  r.oIn.classList.toggle("auto", e.auto);
+  r.root.classList.toggle("on", num(e.v) > 0);
+  r.root.classList.toggle("cnt", isCounted(id));
+  r.parBtn.textContent = fmt(parOf(r.it));
+  r.parBtn.classList.toggle("mod", pars[id] != null);
+}
+function sync(id, rewrite) {
+  paint(id);
+  if (rewrite) { const r = rows[id], q = state.q[id]; r.hIn.value = q ? q.h : ""; r.oIn.value = effOrder(r.it).v; }
+  save(); refresh();
+}
+
+// ---------- par editor
+let parFor = null;
+function openPar(it) {
+  parFor = it; $("#parName").textContent = `${it.brand} ${it.description}`;
+  $("#parWas").textContent = pars[it.id] != null ? `List par is ${fmt(it.par)}. You changed it to ${fmt(pars[it.id])}.` : `Par from the list: ${fmt(it.par)}`;
+  $("#parIn").value = fmt(parOf(it)); $("#parm").classList.add("open"); setTimeout(() => { $("#parIn").focus(); $("#parIn").select(); }, 60);
+}
+const closePar = () => { $("#parm").classList.remove("open"); parFor = null; };
+$("#parSave").addEventListener("click", () => {
+  const v = $("#parIn").value.trim(); if (v === "" || !isFinite(parseFloat(v)) || parseFloat(v) < 0) { toast("Enter a par number, like 2"); return; }
+  const n = parseFloat(v); if (n === Number(parFor.par)) delete pars[parFor.id]; else pars[parFor.id] = n;
+  savePars(); const id = parFor.id; closePar(); paint(id); refresh();
+});
+$("#parReset").addEventListener("click", () => { delete pars[parFor.id]; savePars(); const id = parFor.id; closePar(); paint(id); refresh(); });
+$("#parCancel").addEventListener("click", closePar);
+$("#parm").addEventListener("click", e => { if (e.target.id === "parm") closePar(); });
+$("#resetPars").addEventListener("click", () => {
+  if (!Object.keys(pars).length) { toast("No par changes to reset"); return; }
+  if (!confirm("Put every par back to the list's numbers?")) return;
+  pars = {}; savePars(); for (const id in rows) paint(id); refresh();
+});
+$("#sharePars").addEventListener("click", async () => {
+  const ch = data.items.filter(i => pars[i.id] != null);
+  if (!ch.length) { toast("No par changes yet. Tap a par number to change it."); return; }
+  const text = "OIP par changes\n" + ch.map(i => `${i.id}  ${i.brand} ${i.description}: ${fmt(i.par)} -> ${fmt(pars[i.id])}`).join("\n");
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Par changes copied"); } } catch (e) {}
+});
+
+// ---------- other / not on the guide
+const other = $("#other");
+function renderOther() {
+  other.replaceChildren();
+  other.append(el("h2", "", "Other / Not on the Guide"));
+  const box = el("div", "custom");
+  state.custom.forEach((c, i) => {
+    const r = el("div", "crow"); const q = el("input"); q.inputMode = "decimal"; q.value = c.q; q.placeholder = "Qty";
+    q.addEventListener("input", () => { c.q = q.value.trim(); save(); refresh(); });
+    const x = el("button", "x", "×"); x.setAttribute("aria-label", "Remove");
+    x.addEventListener("click", () => { state.custom.splice(i, 1); save(); renderOther(); refresh(); });
+    r.append(el("div", "n", c.n), q, x); box.append(r);
+  });
+  const add = el("div", "cadd"), n = el("input"), q = el("input"), b = el("button", "", "Add");
+  n.type = "text"; n.placeholder = "Item name"; n.autocapitalize = "words"; q.type = "text"; q.className = "q"; q.inputMode = "decimal"; q.placeholder = "Qty";
+  const doAdd = () => { if (!n.value.trim()) return; state.custom.push({ n: n.value.trim(), q: q.value.trim() || "1" }); save(); renderOther(); refresh(); };
+  b.addEventListener("click", doAdd); n.addEventListener("keydown", e => { if (e.key === "Enter") doAdd(); });
+  add.append(n, q, b); box.append(add); other.append(box);
+}
+
+// ---------- chips (jump bar)
+const chipsBox = $("#chips");
+for (const cat of data.categories.concat(["Other / Not on the Guide"])) {
+  const b = el("button", "chip", SHORT[cat] || cat.replace(" / Not on the Guide", "")); b.dataset.cat = cat; chips[cat] = b; chipsBox.append(b);
+}
+function jump(cat) {
+  let target = cat === "Other / Not on the Guide" ? other : secs[cat].sec;
+  if (target.hidden) { setFilter("all"); $("#q").value = ""; term = ""; refresh(); }
+  const y = target.getBoundingClientRect().top + window.scrollY - $("#top").offsetHeight - 8;
+  window.scrollTo({ top: Math.max(y, 0), behavior: "smooth" });
+}
+chipsBox.addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) jump(b.dataset.cat); });
+
+// ---------- filters, counts
+let filter = "all", term = "";
+function setFilter(f) { filter = f; document.querySelectorAll("#seg button").forEach(x => x.classList.toggle("on", x.dataset.f === f)); }
+function refresh() {
+  let ordered = 0, counted = 0;
+  for (const r of Object.values(rows)) {
+    const o = orderedNum(r.it) > 0, c = isCounted(r.it.id); if (o) ordered++; if (c) counted++;
+    const hay = `${r.it.id} ${r.it.brand} ${r.it.description}`.toLowerCase();
+    r.root.hidden = (filter === "order" && !o) || (filter === "todo" && c) || (term && !hay.includes(term));
+  }
+  const customOrdered = state.custom.filter(c => num(c.q) > 0).length;
+  const total = data.items.length;
+  for (const cat of data.categories) {
+    const s = secs[cat], done = s.ids.filter(isCounted).length;
+    s.hn.textContent = done === s.ids.length ? "✓ all counted" : `${done} of ${s.ids.length} counted`;
+    s.hn.classList.toggle("ok", done === s.ids.length);
+    chips[cat].classList.toggle("done", done === s.ids.length);
+    s.sec.hidden = !s.sec.querySelector(".it:not([hidden])");
+  }
+  chips["Other / Not on the Guide"].classList.toggle("done", state.custom.length > 0);
+  other.hidden = !!term || filter === "todo" || (filter === "order" && !customOrdered);
+  const all = ordered + customOrdered;
+  $("#nTodo").textContent = total - counted; $("#nOrder").textContent = all; $("#prog").style.width = (counted / total * 100) + "%";
+  $("#count").textContent = all; $("#countlbl").textContent = all === 1 ? "item to order" : "items to order";
+}
+$("#seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; setFilter(b.dataset.f); refresh(); window.scrollTo(0, 0); });
+$("#q").addEventListener("input", e => { term = e.target.value.trim().toLowerCase(); refresh(); });
+
+// ---------- sheet info
+const fillInfo = () => { $("#date").value = state.date; $("#need").value = state.need; $("#name").value = state.name; $("#notes").value = state.notes; };
+$("#date").addEventListener("input", e => { state.date = e.target.value || today(); save(); });
+$("#need").addEventListener("input", e => { state.need = e.target.value; save(); });
+$("#name").addEventListener("input", e => { state.name = e.target.value; save(); });
+$("#notes").addEventListener("input", e => { state.notes = e.target.value; save(); });
+function resetAll(newState) {
+  state = Object.assign({ date: today(), name: state.name, need: "", notes: "", q: {}, custom: [] }, newState || {}); save(); fillInfo();
+  for (const id in rows) paint(id); renderOther(); refresh(); window.scrollTo(0, 0);
+}
+$("#newcount").addEventListener("click", () => { if (confirm("Clear all quantities and start a new count?")) resetAll(); });
+
+fillInfo(); for (const id in rows) paint(id); renderOther(); refresh();
+
+// ---------- render the sheet to images (same layout as the printed PDF)
+const S = 200, PW = 8.5 * S, PH = 11 * S, IN = v => v * S;
+const C = { green: "#008C45", red: "#CD212A", cream: "#F3E7C9", black: "#161616" };
+const FB = '"Avenir Next Condensed","Avenir Next",sans-serif', FH = '"Alfa Slab One",serif';
+const font = (w, pt, fam = FB) => `${w} ${pt / 72 * S}px ${fam}`;
+const X0 = .45, CW = [.62, 3.95, .78, .48, .85, .92];
+const CX = CW.reduce((a, w, i) => (a.push(i ? a[i-1] + CW[i-1] : X0), a), []);
+const ROW = .27, HEAD = ROW * 1.45, BODY_TOP = 1.24, CAP = 33.5;
+
+function track(ctx, em, px) { if ("letterSpacing" in ctx) ctx.letterSpacing = (em * px) + "px"; }
+function wrap(ctx, text, firstW, restW) {
+  const words = text.split(" "), lines = []; let cur = "", max = firstW;
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (ctx.measureText(t).width <= max || !cur) cur = t; else { lines.push(cur); cur = w; max = restW; }
+  }
+  lines.push(cur); return lines;
+}
+function noteLinesFor(ctx, text) {
+  const t = (text || "").trim().replace(/\s+/g, " "); if (!t) return [];
+  ctx.font = font(700, 10); track(ctx, 0, 0);
+  const w = IN(7.6) - IN(.13) - ctx.measureText("NOTE:  ").width;
+  let ls = wrap(ctx, t, w, w); if (ls.length > 2) { ls = ls.slice(0, 2); ls[1] = ls[1].replace(/.{0,2}$/, "…"); }
+  return ls;
+}
+
+function drawPage(ctx, shield, n, total, blocks, meta, noteLines) {
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, PW, PH);
+  const stripe = y => { const h = IN(.1), w = PW / 3; [C.green, C.cream, C.red].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * w, y, w + 1, h); }); };
+  stripe(0); stripe(PH - IN(.1));
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  const sh = IN(.56), sw = sh * 4741 / 3483; ctx.drawImage(shield, IN(X0), IN(.2), sw, sh);
+  const tx = IN(X0) + sw + IN(.14);
+  ctx.fillStyle = C.black; ctx.font = font(400, 23, FH); track(ctx, -.05, 23 / 72 * S); ctx.fillText("Order Sheet", tx, IN(.55));
+  ctx.font = font(600, 8.6); track(ctx, .06, 8.6 / 72 * S); ctx.fillStyle = "#555";
+  ctx.fillText("MCVEYTOWN OIP · 1 E JOHN ST · ACCT SUN06219 · PERFORMANCE FOODSERVICE", tx, IN(.74));
+  const mx = IN(8.5 - X0 - 2.35), mr = IN(8.5 - X0);
+  const field = (label, val, y) => {
+    ctx.font = font(700, 8.5); track(ctx, .06, 8.5 / 72 * S); ctx.fillStyle = "#555"; ctx.fillText(label.toUpperCase(), mx, y);
+    const lx = mx + ctx.measureText(label.toUpperCase()).width + IN(.07);
+    ctx.fillStyle = C.black; ctx.fillRect(lx, y + 3, mr - lx, 2);
+    ctx.font = font(700, 12); track(ctx, 0, 0); ctx.fillText(val || "", lx + 6, y - 1);
+  };
+  field("Date", usDate(meta.date), IN(.32)); field("Counted by", meta.name, IN(.5)); field("Need by", needFmt(meta.need), IN(.68));
+  ctx.font = font(700, 8.5); track(ctx, .06, 8.5 / 72 * S); ctx.fillStyle = C.green; ctx.textAlign = "right";
+  ctx.fillText(`PAGE ${n} OF ${total}`, mr, IN(.86)); ctx.textAlign = "left";
+  const heads = ["PROD ID", "ITEM", "SIZE", "PAR", "ON HAND", "ORDER"];
+  ctx.font = font(700, 7.6); track(ctx, .08, 7.6 / 72 * S); ctx.fillStyle = "#444";
+  heads.forEach((h, i) => { if (i >= 3) { ctx.textAlign = "center"; ctx.fillText(h, IN(CX[i]) + IN(CW[i]) / 2, IN(1.1)); } else { ctx.textAlign = "left"; ctx.fillText(h, IN(CX[i]) + 4 / 72 * S, IN(1.1)); } });
+  ctx.textAlign = "left";
+  const rule = (y, c, w) => { ctx.fillStyle = c; ctx.fillRect(IN(X0), y, IN(7.6), w); };
+  rule(IN(1.15), C.green, 1.4 / 72 * S);
+  let y = IN(BODY_TOP);
+  for (const b of blocks) {
+    ctx.font = font(400, 11, FH); track(ctx, -.02, 11 / 72 * S); ctx.fillStyle = C.red;
+    ctx.fillText(b.name, IN(X0), y + IN(HEAD) - IN(.08));
+    if (b.cont) { const w = ctx.measureText(b.name).width; ctx.font = font(600, 8); track(ctx, .06, 8 / 72 * S); ctx.fillStyle = "#777"; ctx.fillText("(CONTINUED)", IN(X0) + w + 10, y + IN(HEAD) - IN(.08)); }
+    rule(y + IN(HEAD) - 1.4 / 72 * S, C.green, 1.4 / 72 * S); y += IN(HEAD);
+    b.rows.forEach((r, i) => { drawRow(ctx, y, r, i % 2 === 1); y += IN(ROW); });
+  }
+  const barH = IN(.25), barY = PH - IN(.1) - barH;
+  ctx.fillStyle = C.black; ctx.fillRect(0, barY, PW, barH);
+  ctx.fillStyle = C.cream; ctx.font = font(600, 9.5); track(ctx, .1, 9.5 / 72 * S); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("717-899-7133  |  1 John St, McVeytown", PW / 2, barY + barH / 2 + 2); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = font(600, 7.6); track(ctx, .04, 7.6 / 72 * S); ctx.fillStyle = "#666";
+  ctx.fillText("PAR, ON HAND AND ORDER ARE IN CASES (OR THE UNIT SHOWN UNDER SIZE).", IN(X0), barY - IN(.07));
+  if (data.draft) { ctx.fillStyle = C.red; ctx.textAlign = "right"; ctx.fillText("DRAFT · SAMPLE PARS", IN(8.5 - X0), barY - IN(.07)); ctx.textAlign = "left"; }
+  if (noteLines.length) {   // supplier note, repeated on every page
+    const lh = IN(.165), last = barY - IN(.24), first = last - (noteLines.length - 1) * lh, x0 = IN(X0) + IN(.13);
+    ctx.fillStyle = C.red; ctx.fillRect(IN(X0), first - IN(.12), IN(.05), noteLines.length * lh);
+    ctx.font = font(700, 10); track(ctx, 0, 0); const ind = ctx.measureText("NOTE:  ").width;
+    ctx.fillStyle = C.red; ctx.fillText("NOTE:", x0, first);
+    ctx.fillStyle = C.black; noteLines.forEach((t, i) => ctx.fillText(t, x0 + ind, first + i * lh));
+  }
+}
+
+function drawRow(ctx, y, r, shade) {
+  const rh = IN(ROW), px = p => p / 72 * S, cx = i => IN(CX[i]), cw = i => IN(CW[i]);
+  ctx.textBaseline = "middle"; track(ctx, 0, 0);
+  if (shade) { ctx.fillStyle = "#F8F1DF"; ctx.fillRect(cx(0), y, cx(4) - cx(0), rh); }
+  ctx.fillStyle = "#FBF5E3"; ctx.fillRect(cx(5), y, cw(5), rh);
+  ctx.fillStyle = "#8c8c8c"; ctx.fillRect(cx(4), y + rh - 1, cw(4) + cw(5), 1.5);
+  ctx.fillStyle = "#666"; ctx.fillRect(cx(4), y, 1.5, rh); ctx.fillRect(cx(5), y, 1.5, rh); ctx.fillRect(cx(5) + cw(5) - 1.5, y, 1.5, rh);
+  if (r.blank) { ctx.fillStyle = "#8c8c8c"; ctx.fillRect(cx(0), y + rh - 1, cx(4) - cx(0), 1.5); ctx.textBaseline = "alphabetic"; return; }
+  const mid = y + rh / 2 + 1, pad = px(4);
+  ctx.fillStyle = C.black; ctx.font = font(700, 9.5); ctx.textAlign = "left"; ctx.fillText(r.id, cx(0) + pad, mid);
+  const brand = (r.brand || "").toUpperCase();
+  ctx.font = font(700, 7.2); track(ctx, .04, px(7.2)); const bw = brand ? ctx.measureText(brand).width + px(3) : 0;
+  ctx.font = font(500, 8.4); track(ctx, 0, 0);
+  const maxW = cw(1) - pad * 2, lines = wrap(ctx, r.desc, maxW - bw, maxW), lh = px(8.4) * 1.1;
+  const n = Math.min(lines.length, 2), y0 = mid - ((n - 1) * lh) / 2;
+  for (let i = 0; i < n; i++) {
+    let t = lines[i]; if (i === 1 && lines.length > 2) t = t.replace(/.{0,2}$/, "…");
+    const x = cx(1) + pad + (i === 0 ? bw : 0);
+    if (i === 0 && brand) { ctx.font = font(700, 7.2); track(ctx, .04, px(7.2)); ctx.fillStyle = C.green; ctx.fillText(brand, cx(1) + pad, y0); ctx.font = font(500, 8.4); track(ctx, 0, 0); }
+    ctx.fillStyle = C.black; ctx.font = font(500, 8.4); ctx.fillText(t, x, y0 + i * lh);
+  }
+  ctx.font = font(600, 9.2); ctx.fillStyle = C.black; ctx.fillText(r.size || "", cx(2) + pad, mid);
+  ctx.textAlign = "center"; ctx.font = font(700, 11); ctx.fillText(r.par === "" ? "" : String(r.par), cx(3) + cw(3) / 2, mid);
+  ctx.font = font(700, 17);
+  if (r.hand) ctx.fillText(r.hand, cx(4) + cw(4) / 2, mid);
+  if (r.order) ctx.fillText(r.order, cx(5) + cw(5) / 2, mid);
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+}
+
+function paginate(sections, cap) {
+  const pages = []; let cur = [], used = 0;
+  const flush = () => { if (cur.length) pages.push(cur); cur = []; used = 0; };
+  for (const sec of sections) {
+    let rest = sec.rows.slice(), cont = false;
+    while (rest.length) {
+      let room = cap - used - HEAD / ROW;
+      if (room < 2) { flush(); room = cap - HEAD / ROW; }
+      const take = Math.min(rest.length, Math.floor(room));
+      cur.push({ name: sec.name, cont, rows: rest.slice(0, take) }); used += HEAD / ROW + take; rest = rest.slice(take); cont = true;
+    }
+  }
+  flush(); return pages;
+}
+
+function sectionsFor(mode, src) {
+  const full = mode === "full", pmap = src === state ? pars : src.pars, out = [];
+  for (const cat of data.categories) {
+    const rs = [];
+    for (const it of data.items.filter(i => i.category === cat)) {
+      const q = src.q[it.id] || { h: "" }, o = effOrder(it, src.q, pmap).v;
+      if (!full && !(num(o) > 0)) continue;
+      rs.push({ id: it.id, brand: it.brand, desc: it.description, size: it.size, par: fmt(parOf(it, pmap)), hand: q.h, order: o === "" ? "" : o });
+    }
+    if (rs.length) out.push({ name: cat, rows: rs });
+  }
+  const cs = src.custom.filter(c => full || num(c.q) > 0).map(c => ({ id: "", brand: "", desc: c.n, size: "", par: "", hand: "", order: c.q }));
+  if (full) while (cs.length < 6) cs.push({ blank: true });
+  if (cs.length) out.push({ name: "Other / Not on the Guide", rows: cs });
+  return out;
+}
+
+let shieldImg;
+async function renderPages(mode, src = state) {
+  await Promise.all([document.fonts.load('700 20px "Avenir Next Condensed"'), document.fonts.load('500 20px "Avenir Next Condensed"'), document.fonts.load('20px "Alfa Slab One"')]);
+  if (!shieldImg) { shieldImg = new Image(); shieldImg.src = "assets/oip-shield.svg"; await shieldImg.decode(); }
+  const scratch = document.createElement("canvas").getContext("2d");
+  const nl = noteLinesFor(scratch, src.notes), cap = CAP - (nl.length ? (nl.length * .165 + .08) / ROW : 0);
+  const pages = paginate(sectionsFor(mode, src), cap), blobs = [];
+  for (let i = 0; i < pages.length; i++) {
+    const cv = document.createElement("canvas"); cv.width = PW; cv.height = PH;
+    drawPage(cv.getContext("2d"), shieldImg, i + 1, pages.length, pages[i], src, nl);
+    blobs.push(await new Promise(res => cv.toBlob(res, "image/png")));
+  }
+  return blobs;
+}
+
+// ---------- preview + share
+let mode = "order", blobs = [], urls = [], viewing = null;   // viewing = a saved order from History, or null for the live count
+async function showPreview() {
+  const box = $("#pages"); box.replaceChildren(el("div", "empty", "Building pages…"));
+  urls.forEach(URL.revokeObjectURL); urls = [];
+  blobs = await renderPages(mode, viewing || state);
+  box.replaceChildren();
+  if (!blobs.length) { box.append(el("div", "empty", "Nothing to order yet. Enter what's on hand, or switch to Full sheet.")); $("#share").disabled = true; return; }
+  $("#share").disabled = false;
+  blobs.forEach((b, i) => { const u = URL.createObjectURL(b); urls.push(u); const f = el("figure"), im = el("img"); im.src = u; im.alt = `Page ${i + 1}`; f.append(im, el("figcaption", "", `Page ${i + 1} of ${blobs.length}`)); box.append(f); });
+}
+function openPreview(v) { viewing = v; $("#pvTitle").textContent = v ? `Order of ${usDate(v.date)}` : "Order sheet"; $("#modal").classList.add("open"); showPreview(); }
+$("#save").addEventListener("click", () => openPreview(null));
+$("#close").addEventListener("click", () => $("#modal").classList.remove("open"));
+$("#mode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; mode = b.dataset.m; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); showPreview(); });
+
+function snapshot() {
+  const q = {}, pm = {};
+  for (const it of data.items) { const qq = state.q[it.id]; if (!qq || (qq.h === "" && qq.o === "")) continue; q[it.id] = { h: qq.h, o: effOrder(it).v }; pm[it.id] = parOf(it); }
+  const count = data.items.filter(it => num((q[it.id] || {}).o) > 0).length + state.custom.filter(c => num(c.q) > 0).length;
+  return { at: Date.now(), date: state.date, name: state.name, need: state.need, notes: state.notes, q, pars: pm, custom: state.custom.map(c => ({ ...c })), count };
+}
+function recordHistory() { hist.unshift(snapshot()); hist = hist.slice(0, 40); saveHist(); }
+$("#share").addEventListener("click", async () => {
+  const src = viewing || state;
+  const files = blobs.map((b, i) => new File([b], `OIP-order-${src.date}-p${i + 1}.png`, { type: "image/png" }));
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); if (!viewing) { recordHistory(); toast("Saved to History"); } }
+    else $("#hint").textContent = "Sharing isn't available here. Press and hold a page above, then tap Save to Photos.";
+  } catch (e) { if (e.name !== "AbortError") toast("Couldn't open the share sheet. Press and hold a page to save it."); }
+});
+
+// ---------- history
+const hmodal = $("#hist"), hBody = $("#hBody"), hFoot = $("#hFoot");
+const when = h => `${new Date(h.at).toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric" })}, ${new Date(h.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+function showHistList() {
+  $("#hTitle").textContent = "Past orders"; $("#hBack").hidden = true; hFoot.hidden = true; hBody.replaceChildren();
+  if (!hist.length) { hBody.append(el("div", "empty", "Nothing here yet. After you save or send a sheet from Save Sheet, it will show up here.")); return; }
+  hist.forEach((h, i) => {
+    const b = el("button", "hrow"); b.append(el("b", "", `${when(h)}`), el("span", "", `${h.count} item${h.count === 1 ? "" : "s"}${h.name ? " · " + h.name : ""}${h.need ? " · need by " + needFmt(h.need) : ""}`));
+    b.addEventListener("click", () => showHistDetail(i)); hBody.append(b);
+  });
+}
+function showHistDetail(i) {
+  const h = hist[i]; $("#hTitle").textContent = "Order of " + usDate(h.date); $("#hBack").hidden = false; hBody.replaceChildren(); hFoot.hidden = false; hFoot.replaceChildren();
+  hBody.append(el("div", "hmeta", `Saved ${when(h)}${h.name ? " · " + h.name : ""}${h.need ? " · need by " + needFmt(h.need) : ""}`));
+  if (h.notes) hBody.append(el("div", "hmeta", "Note: " + h.notes));
+  const l = el("div", "hlist");
+  for (const it of data.items) { const o = (h.q[it.id] || {}).o; if (num(o) > 0) { const d = el("div"); d.append(el("b", "", `${o} ×`), document.createTextNode(`${it.brand} ${it.description}`)); l.append(d); } }
+  for (const c of h.custom) if (num(c.q) > 0) { const d = el("div"); d.append(el("b", "", `${c.q} ×`), document.createTextNode(c.n)); l.append(d); }
+  hBody.append(l);
+  const again = el("button", "btn green", "Start a new order from this"), pages = el("button", "btn alt", "Save these pages again"), del = el("button", "btn line", "Delete from history");
+  again.addEventListener("click", () => {
+    if (Object.keys(state.q).length && !confirm("Replace the current count with this order?")) return;
+    const q = {}; for (const id in h.q) if (num(h.q[id].o) > 0) q[id] = { h: "", o: h.q[id].o };
+    resetAll({ q, custom: h.custom.map(c => ({ ...c })) }); hmodal.classList.remove("open"); toast("Loaded. Adjust anything that changed.");
+  });
+  pages.addEventListener("click", () => { hmodal.classList.remove("open"); openPreview(h); });
+  del.addEventListener("click", () => { if (confirm("Delete this order from History?")) { hist.splice(i, 1); saveHist(); showHistList(); } });
+  hFoot.append(again, pages, del);
+}
+$("#histBtn").addEventListener("click", () => { showHistList(); hmodal.classList.add("open"); });
+$("#hClose").addEventListener("click", () => hmodal.classList.remove("open"));
+$("#hBack").addEventListener("click", showHistList);
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js");
+window.__oip = { renderPages, recordHistory, state: () => state, hist: () => hist };
+})();
+</script>
+</body>
+</html>
