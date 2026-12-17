@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever index.html or assets change.
-const VERSION = "oip-order-v2";
+const VERSION = "oip-order-46b76554";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "items.json",
   "assets/AlfaSlabOne-Regular.ttf", "assets/oip-shield.svg", "assets/apple-touch-icon.png", "assets/icon-192.png", "assets/icon-512.png"];
 
