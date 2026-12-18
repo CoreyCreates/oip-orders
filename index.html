@@ -28,6 +28,8 @@ h1 { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 22px; let
 .subline { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #666; margin-top: 3px; }
 .hbtn { border: 1px solid var(--black); background: #fff; border-radius: 10px; height: 38px; padding: 0 12px; font-weight: 700; font-size: 14px; letter-spacing: .05em; text-transform: uppercase; }
 .search { padding: 0 14px 10px; }
+.vendseg { padding: 0 14px 10px; }
+.vendseg .seg button { height: 42px; font-size: 15px; }
 .search input { width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: #fff; font-size: 18px; -webkit-appearance: none; }
 
 .top { position: sticky; top: env(safe-area-inset-top); z-index: 10; background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
@@ -130,9 +132,10 @@ h2 .n.ok { color: var(--green); }
 <div class="stripe"><i class="g"></i><i class="w"></i><i class="r"></i></div>
 <div class="brandrow">
   <img src="assets/oip-shield.svg" alt="">
-  <div class="t"><h1>Order Sheet</h1><div class="subline">McVeytown OIP &middot; Acct SUN06219</div></div>
+  <div class="t"><h1>Order Sheet</h1><div class="subline" id="subline">McVeytown OIP</div></div>
   <button class="hbtn" id="histBtn">History</button>
 </div>
+<div class="vendseg" id="vendseg" hidden></div>
 <div class="search"><input type="search" id="q" placeholder="Search items" autocomplete="off" autocapitalize="off"></div>
 
 <div class="top" id="top">
@@ -196,7 +199,7 @@ h2 .n.ok { color: var(--green); }
 <script>
 for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, e => e.preventDefault());   // block pinch zoom on iOS
 (async () => {
-const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", SHARED_KEY = "oip-pars-shared-v1", PEND_KEY = "oip-pars-pending-v1", REV_KEY = "oip-rev-pending-v1", HIST_KEY = "oip-history-v1";
+const KEY = "oip-order-v1", ITEMS_KEY = "oip-items-v1", PARS_KEY = "oip-pars-v1", SHARED_KEY = "oip-pars-shared-v1", PEND_KEY = "oip-pars-pending-v1", REV_KEY = "oip-rev-pending-v1", HIST_KEY = "oip-history-v1", VENDOR_KEY = "oip-vendor-v1";
 const API = "https://oip-pars.corey-1dd.workers.dev";   // shared par levels (Cloudflare Worker)
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -214,7 +217,14 @@ try { data = await (await fetch("items.json", { cache: "no-cache" })).json(); lo
 catch (e) { data = load(ITEMS_KEY, null); }
 if (!data) { document.body.innerHTML = '<p class="empty">Could not load the item list. Open the app once while online.</p>'; return; }
 
-let state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(KEY, {}));
+// ---------- vendors (each has its own item list, counts, notes and history; Performance keeps its original storage keys)
+const ALL = data.catalog || data.items;      // every vendor's items ("items" alone is the Performance-only list for older apps)
+if (!data.vendors || !data.vendors.length) data.vendors = [{ id: "pfs", name: data.supplier || "Performance Foodservice", short: "Performance", slug: "performance", account: data.account || "", categories: data.categories }];
+const VEND = Object.fromEntries(data.vendors.map(v => [v.id, v])), FIRST = data.vendors[0].id;
+let vend = localStorage.getItem(VENDOR_KEY); if (!VEND[vend]) vend = FIRST;
+const stKey = v => v === FIRST ? KEY : KEY + "-" + v, histKey = v => v === FIRST ? HIST_KEY : HIST_KEY + "-" + v;
+data.items = ALL.filter(i => i.vendor === vend); data.categories = VEND[vend].categories;   // data.items / data.categories always mean the CURRENT vendor
+let state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(stKey(vend), {}));
 localStorage.removeItem(PARS_KEY);   // the first version kept pars on one phone only; those were test numbers, so they are dropped
 let shared = Object.assign({ updated: 0, pars: {}, reviewed: {} }, load(SHARED_KEY, {}));   // pars every phone shares: { itemKey: number }, only those that differ from the list
 let pendingRev = load(REV_KEY, {});  // "par is right" marks not yet sent: { itemKey: true }
@@ -223,13 +233,13 @@ let pars = {};
 const K = it => it.key || it.id;
 const recompute = () => { pars = { ...shared.pars }; for (const k in pending) { if (pending[k] === null) delete pars[k]; else pars[k] = pending[k]; } };
 recompute();
-let hist = load(HIST_KEY, []);      // past orders, newest first
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+let hist = load(histKey(vend), []);      // past orders, newest first
+const save = () => localStorage.setItem(stKey(vend), JSON.stringify(state));
 const savePending = () => localStorage.setItem(PEND_KEY, JSON.stringify(pending));
 const saveRev = () => localStorage.setItem(REV_KEY, JSON.stringify(pendingRev));
 const isReviewed = k => !!(shared.reviewed && shared.reviewed[k]) || !!pendingRev[k];
 const saveShared = () => localStorage.setItem(SHARED_KEY, JSON.stringify(shared));
-const saveHist = () => localStorage.setItem(HIST_KEY, JSON.stringify(hist));
+const saveHist = () => localStorage.setItem(histKey(vend), JSON.stringify(hist));
 const qOf = id => state.q[id] || (state.q[id] = { h: "", o: "" });
 const parOf = (it, map = pars) => map[K(it)] != null ? Number(map[K(it)]) : Number(it.par);
 const isCounted = id => { const q = state.q[id]; return !!q && (q.h !== "" || q.o !== ""); };
@@ -244,14 +254,14 @@ const orderedNum = it => num(effOrder(it).v);
 
 // ---------- list
 const SHORT = { "Meat & Poultry": "Meat", "Dairy, Cheese & Desserts": "Dairy", "Dough, Dry Goods & Spices": "Dry goods", "Canned & Jarred": "Canned", "Sauces, Dressings & Oils": "Sauces", "Frozen Appetizers": "Frozen", "Cleaning & Supplies": "Cleaning", "Paper & Disposables": "Paper", "Pizza Boxes & Bags": "Boxes" };
-const rows = {}, secs = {}, chips = {};
+const rows = {}, secs = {}; let chips = {};
 const list = $("#list");
-for (const cat of data.categories) {
+for (const V of data.vendors) for (const cat of V.categories) {
   const sec = el("section"); sec.dataset.cat = cat;
   const h2 = el("h2"); const hn = el("span", "n"); h2.append(el("span", "", cat), hn); sec.append(h2);
-  secs[cat] = { sec, hn, ids: [] };
-  for (const it of data.items.filter(i => i.category === cat)) {
-    secs[cat].ids.push(it.id);
+  const SK = V.id + "|" + cat; secs[SK] = { sec, hn, ids: [], v: V.id };
+  for (const it of ALL.filter(i => i.vendor === V.id && i.category === cat)) {
+    secs[SK].ids.push(it.id);
     const root = el("article", "it");
     const d = el("div", "desc"); d.append(el("span", "brand", it.brand), document.createTextNode(it.description));
     const sub = el("div", "sub", `${it.id}  ·  ${it.size}`);
@@ -348,7 +358,7 @@ setInterval(() => { if (document.visibilityState === "visible") syncPars(); }, 6
 
 // value: a number, or null to put the par back to the list's number
 function setParByKey(key, value) {
-  const it = data.items.find(i => K(i) === key);
+  const it = ALL.find(i => K(i) === key);
   pending[key] = (value === null || (it && value === Number(it.par))) ? null : value;
   pendingRev[key] = true; saveRev();          // changing a par counts as having checked it
   savePending(); recompute(); repaintAll(); setStatus();
@@ -384,7 +394,7 @@ $("#parLog").addEventListener("click", async () => {
     const d = await api("/log"); hBody.replaceChildren();
     if (!d.log.length) { hBody.append(el("div", "empty", "No par changes yet.")); return; }
     for (const e of d.log) {
-      const it = data.items.find(i => K(i) === e.key), row = el("div", "hrow");
+      const it = ALL.find(i => K(i) === e.key), row = el("div", "hrow");
       row.append(el("b", "", it ? `${it.brand} ${it.description}` : e.key),
         el("span", "", `${e.from == null ? "list" : fmt(e.from)} → ${e.to == null ? "list" : fmt(e.to)} · ${when({ at: e.t })}${e.who ? " · " + e.who : ""}`));
       const u = el("button", "hbtn", "Undo this change");
@@ -416,11 +426,15 @@ function renderOther() {
 
 // ---------- chips (jump bar)
 const chipsBox = $("#chips");
-for (const cat of data.categories.concat(["Other / Not on the Guide"])) {
-  const b = el("button", "chip", SHORT[cat] || cat.replace(" / Not on the Guide", "")); b.dataset.cat = cat; chips[cat] = b; chipsBox.append(b);
+function buildChips() {
+  chipsBox.replaceChildren(); chips = {};
+  for (const cat of data.categories.concat(["Other / Not on the Guide"])) {
+    const b = el("button", "chip", SHORT[cat] || cat.replace(" / Not on the Guide", "")); b.dataset.cat = cat; chips[cat] = b; chipsBox.append(b);
+  }
 }
+buildChips();
 function jump(cat) {
-  let target = cat === "Other / Not on the Guide" ? other : secs[cat].sec;
+  let target = cat === "Other / Not on the Guide" ? other : secs[vend + "|" + cat].sec;
   if (target.hidden) { if (reviewMode) { toast("Everything in that section is already checked"); return; } setFilter("all"); $("#q").value = ""; term = ""; refresh(); }
   const y = target.getBoundingClientRect().top + window.scrollY - $("#top").offsetHeight - 8;
   window.scrollTo({ top: Math.max(y, 0), behavior: "smooth" });
@@ -439,20 +453,22 @@ function setFilter(f) { filter = f; document.querySelectorAll("#seg button").for
 function refresh() {
   let ordered = 0, counted = 0;
   for (const r of Object.values(rows)) {
+    if (r.it.vendor !== vend) { r.root.hidden = true; continue; }
     const o = orderedNum(r.it) > 0, c = isCounted(r.it.id); if (o) ordered++; if (c) counted++;
     const hay = `${r.it.id} ${r.it.brand} ${r.it.description}`.toLowerCase();
     r.root.hidden = (filter === "order" && !o) || (filter === "todo" && c) || (term && !hay.includes(term)) || (reviewMode && isReviewed(K(r.it)));
   }
   const customOrdered = state.custom.filter(c => num(c.q) > 0).length;
   const total = data.items.length;
+  for (const s of Object.values(secs)) if (s.v !== vend) s.sec.hidden = true;
   for (const cat of data.categories) {
-    const s = secs[cat], done = s.ids.filter(isCounted).length;
+    const s = secs[vend + "|" + cat], done = s.ids.filter(isCounted).length;
     s.hn.textContent = done === s.ids.length ? "✓ all counted" : `${done} of ${s.ids.length} counted`;
     s.hn.classList.toggle("ok", done === s.ids.length);
-    chips[cat].classList.toggle("done", done === s.ids.length);
+    if (chips[cat]) chips[cat].classList.toggle("done", done === s.ids.length);
     s.sec.hidden = !s.sec.querySelector(".it:not([hidden])");
   }
-  chips["Other / Not on the Guide"].classList.toggle("done", state.custom.length > 0);
+  if (chips["Other / Not on the Guide"]) chips["Other / Not on the Guide"].classList.toggle("done", state.custom.length > 0);
   other.hidden = !!term || filter === "todo" || (filter === "order" && !customOrdered);
   const left = data.items.filter(it => !isReviewed(K(it))).length;
   $("#revBtn").textContent = left ? `Review pars (${left} left)` : "Pars reviewed ✓";
@@ -477,7 +493,29 @@ function resetAll(newState) {
 }
 $("#newcount").addEventListener("click", () => { if (confirm("Clear all quantities and start a new count?")) resetAll(); });
 
-fillInfo(); for (const id in rows) paint(id); renderOther(); refresh(); setStatus(); syncPars();
+// ---------- vendor picker
+const vseg = $("#vendseg");
+function renderVendorHeader() {
+  const V = VEND[vend];
+  $("#subline").textContent = "McVeytown OIP · " + (data.vendors.length > 1 ? V.name : V.short) + (V.account ? " · Acct " + V.account : "");
+  vseg.hidden = data.vendors.length < 2; vseg.replaceChildren();
+  const seg = el("div", "seg");
+  for (const X of data.vendors) { const b = el("button", X.id === vend ? "on" : "", X.short || X.name); b.dataset.v = X.id; seg.append(b); }
+  vseg.append(seg);
+}
+function setVendor(v) {
+  if (v === vend || !VEND[v]) return;
+  const nm = state.name; vend = v; localStorage.setItem(VENDOR_KEY, v);
+  state = Object.assign({ date: today(), name: "", need: "", notes: "", q: {}, custom: [] }, load(stKey(vend), {})); if (!state.name) state.name = nm;
+  hist = load(histKey(vend), []);
+  data.items = ALL.filter(i => i.vendor === vend); data.categories = VEND[vend].categories;
+  reviewMode = false; document.body.classList.remove("reviewing"); $("#revbar").hidden = true;   // no refresh until everything below is rebuilt
+  setFilter("all"); term = ""; $("#q").value = "";
+  buildChips(); renderVendorHeader(); fillInfo(); renderOther(); for (const id in rows) paint(id); refresh(); window.scrollTo(0, 0);
+}
+vseg.addEventListener("click", e => { const b = e.target.closest("button"); if (b) setVendor(b.dataset.v); });
+
+renderVendorHeader(); fillInfo(); for (const id in rows) paint(id); renderOther(); refresh(); setStatus(); syncPars();
 
 // ---------- render the sheet to images (same layout as the printed PDF)
 const S = 200, PW = 8.5 * S, PH = 11 * S, IN = v => v * S;
@@ -515,7 +553,7 @@ function drawPage(ctx, shield, n, total, blocks, meta, noteLines) {
   const maxTxt = IN(5.7) - tx - IN(.12);        // room before the Date / Counted by block
   const fit = (text, w, pt, em) => { let size = pt; const set = () => { ctx.font = font(w, size); track(ctx, em, size / 72 * S); }; set(); while (ctx.measureText(text).width > maxTxt && size > 6) { size -= .2; set(); } };
   ctx.fillStyle = C.black; ctx.font = font(400, 23, FH); track(ctx, -.05, 23 / 72 * S); ctx.fillText("Order Sheet", tx, IN(.5));
-  const l1 = "MCVEYTOWN OIP · ACCT SUN06219 · PERFORMANCE FOODSERVICE", l2 = "1 E JOHN ST, MCVEYTOWN, PA 17051 · PHONE 717-899-7133";
+  const VV = VEND[vend], l1 = ("MCVEYTOWN OIP" + (VV.account ? " · ACCT " + VV.account : "") + " · " + VV.name).toUpperCase(), l2 = "1 E JOHN ST, MCVEYTOWN, PA 17051 · PHONE 717-899-7133";
   fit(l1, 700, 9.6, .04); ctx.fillStyle = C.black; ctx.fillText(l1, tx, IN(.665));
   fit(l2, 600, 8.8, .04); ctx.fillStyle = "#444"; ctx.fillText(l2, tx, IN(.805));
   const mx = IN(8.5 - X0 - 2.35), mr = IN(8.5 - X0);
@@ -645,7 +683,7 @@ async function showPreview() {
   $("#share").disabled = false;
   blobs.forEach((b, i) => { const u = URL.createObjectURL(b); urls.push(u); const f = el("figure"), im = el("img"); im.src = u; im.alt = `Page ${i + 1}`; f.append(im, el("figcaption", "", `Page ${i + 1} of ${blobs.length}`)); box.append(f); });
 }
-function openPreview(v) { viewing = v; $("#pvTitle").textContent = v ? `Order of ${usDate(v.date)}` : "Order sheet"; $("#modal").classList.add("open"); showPreview(); }
+function openPreview(v) { viewing = v; $("#pvTitle").textContent = (v ? `Order of ${usDate(v.date)}` : "Order sheet") + (data.vendors.length > 1 ? " · " + VEND[vend].short : ""); $("#modal").classList.add("open"); showPreview(); }
 $("#save").addEventListener("click", () => openPreview(null));
 $("#close").addEventListener("click", () => $("#modal").classList.remove("open"));
 $("#mode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; mode = b.dataset.m; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); showPreview(); });
@@ -659,7 +697,7 @@ function snapshot() {
 function recordHistory() { hist.unshift(snapshot()); hist = hist.slice(0, 40); saveHist(); }
 $("#share").addEventListener("click", async () => {
   const src = viewing || state;
-  const files = blobs.map((b, i) => new File([b], `OIP-order-${src.date}-p${i + 1}.png`, { type: "image/png" }));
+  const files = blobs.map((b, i) => new File([b], `OIP-order-${VEND[vend].slug}-${src.date}-p${i + 1}.png`, { type: "image/png" }));
   try {
     if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); if (!viewing) { recordHistory(); toast("Saved to History"); } }
     else $("#hint").textContent = "Sharing isn't available here. Press and hold a page above, then tap Save to Photos.";
